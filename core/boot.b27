@@ -1,0 +1,129 @@
+' core/boot.b27 - B27 (BASIS 2027) Plane 0 Sacred Core Milestone 1
+
+EXTERN b27_fb_addr
+EXTERN b27_fb_width
+EXTERN b27_fb_height
+EXTERN b27_fb_pitch
+
+CONST COM1_DATA    = 0x03F8
+CONST COM1_IER     = 0x03F9
+CONST COM1_FCR     = 0x03FA
+CONST COM1_LCR     = 0x03FB
+CONST COM1_MCR     = 0x03FC
+
+CONST COL_BLACK    = 0x00000000
+CONST COL_BAR_BG   = 0x0025282C
+CONST COL_ACCENT   = 0x00D65D0E
+CONST COL_FG       = 0x00EBDBB2
+
+SUB OUTB(PORT, VAL)
+  ASM "mov dx, word [rbp - 8]"
+  ASM "mov al, byte [rbp - 16]"
+  ASM "out dx, al"
+END SUB
+
+SUB SERIAL_INIT()
+  CALL OUTB(COM1_IER, 0x00)
+  CALL OUTB(COM1_LCR, 0x80)
+  CALL OUTB(COM1_DATA, 0x01)
+  CALL OUTB(COM1_IER, 0x00)
+  CALL OUTB(COM1_LCR, 0x03)
+  CALL OUTB(COM1_FCR, 0xC7)
+  CALL OUTB(COM1_MCR, 0x0B)
+END SUB
+
+SUB SERIAL_PUTC(CH)
+  ASM ".wait_tx:"
+  ASM "mov dx, 0x03FD"
+  ASM "in al, dx"
+  ASM "test al, 0x20"
+  ASM "jz .wait_tx"
+  ASM "mov dx, 0x03F8"
+  ASM "mov al, byte [rbp - 8]"
+  ASM "out dx, al"
+END SUB
+
+SUB DRAW_RECT(RX, RY, RW, RH, COLOR)
+  DIM FB = b27_fb_addr
+  DIM PITCH = b27_fb_pitch
+  DIM Y = 0
+  DIM X = 0
+  DIM ROW = 0
+  FOR Y = RY TO RY + RH - 1
+    ROW = FB + Y * PITCH
+    FOR X = RX TO RX + RW - 1
+      POKE32(ROW + X * 4, COLOR)
+    NEXT
+  NEXT
+END SUB
+
+SUB DRAW_B27_MARK(OX, OY)
+  ' Crisp geometric B27 monogram in the top-right bar (2px strokes)
+  ' Glyph B
+  CALL DRAW_RECT(OX, OY, 2, 10, COL_FG)
+  CALL DRAW_RECT(OX, OY, 6, 2, COL_FG)
+  CALL DRAW_RECT(OX, OY + 4, 6, 2, COL_FG)
+  CALL DRAW_RECT(OX, OY + 8, 6, 2, COL_FG)
+  CALL DRAW_RECT(OX + 6, OY + 1, 2, 3, COL_FG)
+  CALL DRAW_RECT(OX + 6, OY + 5, 2, 4, COL_FG)
+
+  ' Glyph 2
+  CALL DRAW_RECT(OX + 12, OY, 8, 2, COL_FG)
+  CALL DRAW_RECT(OX + 18, OY + 2, 2, 3, COL_FG)
+  CALL DRAW_RECT(OX + 12, OY + 4, 8, 2, COL_FG)
+  CALL DRAW_RECT(OX + 12, OY + 6, 2, 3, COL_FG)
+  CALL DRAW_RECT(OX + 12, OY + 8, 8, 2, COL_FG)
+
+  ' Glyph 7
+  CALL DRAW_RECT(OX + 24, OY, 8, 2, COL_ACCENT)
+  CALL DRAW_RECT(OX + 30, OY + 2, 2, 8, COL_ACCENT)
+END SUB
+
+SUB B27_MAIN()
+  CALL SERIAL_INIT()
+
+  ' Emit "B27 CORE ONLINE\r\n"
+  CALL SERIAL_PUTC(66)
+  CALL SERIAL_PUTC(50)
+  CALL SERIAL_PUTC(55)
+  CALL SERIAL_PUTC(32)
+  CALL SERIAL_PUTC(67)
+  CALL SERIAL_PUTC(79)
+  CALL SERIAL_PUTC(82)
+  CALL SERIAL_PUTC(69)
+  CALL SERIAL_PUTC(32)
+  CALL SERIAL_PUTC(79)
+  CALL SERIAL_PUTC(78)
+  CALL SERIAL_PUTC(76)
+  CALL SERIAL_PUTC(73)
+  CALL SERIAL_PUTC(78)
+  CALL SERIAL_PUTC(69)
+  CALL SERIAL_PUTC(13)
+  CALL SERIAL_PUTC(10)
+
+  IF b27_fb_addr <> 0 THEN
+    DIM W = b27_fb_width
+    DIM H = b27_fb_height
+
+    ' Clear Black Box surface
+    CALL DRAW_RECT(0, 0, W, H, COL_BLACK)
+
+    ' 24px graphite function-key bar + 1px accent divider
+    CALL DRAW_RECT(0, 0, W, 24, COL_BAR_BG)
+    CALL DRAW_RECT(0, 24, W, 1, COL_ACCENT)
+
+    ' Draw B27 mark at top-right
+    IF W > 48 THEN
+      CALL DRAW_B27_MARK(W - 44, 7)
+    END IF
+
+    ' Emit "FB OK\r\n"
+    CALL SERIAL_PUTC(70)
+    CALL SERIAL_PUTC(66)
+    CALL SERIAL_PUTC(32)
+    CALL SERIAL_PUTC(79)
+    CALL SERIAL_PUTC(75)
+    CALL SERIAL_PUTC(13)
+    CALL SERIAL_PUTC(10)
+  END IF
+END SUB
